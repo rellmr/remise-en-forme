@@ -1,0 +1,16 @@
+/* Nouveautés du coach : affichées une fois à l'ouverture de l'appli quand il y a du nouveau.
+   FICHIER PUBLIC (publié sur le site) : pas de données de santé ni de détails personnels.
+   Ajouter les entrées EN TÊTE ; id unique et croissant (date ISO, suivie de -2, -3… si plusieurs le même jour). */
+window.COACH_NEWS = [
+  {
+    id: '2026-12-18',
+    title: 'Ton coach est là',
+    items: [
+      'L’appli se met maintenant à jour toute seule : tu as la dernière version à chaque ouverture (avec Internet).',
+      'Historique → « Envoyer au coach » : copie le résumé de tes séances et colle-le dans la conversation avec ton coach.',
+      'Échauffement : tu peux le passer ou le désactiver.',
+      'Les consignes sont lues à voix haute la première fois, et un signal t’indique la moitié de l’effort.',
+      'Muscu C : le pont pied décalé remplace le pont sur une jambe.'
+    ]
+  }
+];
