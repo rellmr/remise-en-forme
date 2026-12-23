@@ -3,6 +3,15 @@
    Ajouter les entrées EN TÊTE ; id unique et croissant (date ISO, suivie de -2, -3… si plusieurs le même jour). */
 window.COACH_NEWS = [
   {
+    id: '2026-12-23-2',
+    title: 'Choisis la difficulté de chaque exercice',
+    items: [
+      'Touche un exercice (dans la séance ou dans Exercices) et choisis « Plus facile », « Normal » ou « Plus dur ».',
+      'Ton choix est gardé, et la voix te dit quoi changer pendant la séance.',
+      'Quelques versions dures au sol restent bloquées pour l’instant.'
+    ]
+  },
+  {
     id: '2026-12-23',
     title: 'Tes demandes de la semaine',
     items: [

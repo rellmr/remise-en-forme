@@ -222,7 +222,7 @@
       cue: 'Une jambe tendue dans l’alignement, bassin bien horizontal. Expirez en montant, relâchez tout en bas.',
       preg: 'remplacer', swap: 'pont_sureleve' },
     pont_decale: { name: 'Pont pied décalé', anim: 'pont_decale', lr: true, switchDur: 8, need: ['tapis'], tip: 'Poussez dans le pied proche, expirez en montant.',
-      cue: 'Un pied à plat près des fesses, l’autre posé sur le talon, plus loin devant. Poussez surtout dans le pied proche, expirez en montant, bassin horizontal. Relâchez tout en bas. Plus le talon avant est loin, plus c’est dur : quand c’est facile, passez au pont sur une jambe.',
+      cue: 'Un pied à plat près des fesses, l’autre posé sur le talon, plus loin devant. Poussez surtout dans le pied proche, expirez en montant, bassin horizontal. Relâchez tout en bas. Plus le talon avant est loin, plus c’est dur.',
       preg: 'remplacer', swap: 'pont_sureleve' },
     pont_sureleve: { name: 'Pont épaules sur le canapé', anim: 'pont_sureleve', need: ['canapé'], tip: 'Expirez en montant le bassin.',
       cue: 'Haut du dos appuyé sur le bord du canapé, pieds au sol. Expirez en montant le bassin jusqu’à l’horizontale, sans cambrer. Redescendez en inspirant.' },
@@ -286,6 +286,37 @@
     marche: { name: 'Marche', anim: 'marche' },
     course: { name: 'Course', anim: 'course' }
   };
+
+  // Difficulté réglable par exercice : [plus facile, plus dur], ajouté devant la consigne et dit à voix haute.
+  // Pas de saut, pas de planche au sol. HARD_LOCKED : version dure bloquée jusqu'à l'avis de la kiné (gainage et ponts au sol).
+  var VARIANTS = {
+    squat: ['Descendez moins bas, ou asseyez-vous sur une chaise et relevez-vous.', 'Descendez en 3 secondes, tenez 2 secondes en bas.'],
+    squat_sumo: ['Descendez moins bas.', 'Descendez en 3 secondes, tenez 2 secondes en bas.'],
+    fente_arr: ['Petit pas en arrière, une main au mur.', 'Descendez en 3 secondes, tenez 2 secondes en bas.'],
+    fente_lat: ['Petit pas, descendez peu.', 'Descendez en 3 secondes, tenez 2 secondes en bas.'],
+    abduction_debout: ['Petite amplitude, une main bien appuyée.', 'Tenez 3 secondes en haut, redescendez en 3 secondes.'],
+    chaise_mur: ['Restez plus haut, genoux moins pliés.', 'Descendez jusqu’aux cuisses à l’horizontale, talons un peu décollés.'],
+    pont: ['Montez moins haut, reposez-vous entre deux.', 'Tenez 3 secondes en haut, redescendez en 3 secondes.'],
+    pont_decale: ['Les deux pieds à la même hauteur, comme un pont classique.', 'Talon avant plus loin, tenez 3 secondes en haut.'],
+    dead_bug: ['Seulement le talon, les bras restent au sol.', 'Le talon avance sans toucher le sol.'],
+    bird_dog: ['Levez seulement le bras.', 'Tenez 5 secondes, bras et jambe tendus.'],
+    planche_lat: ['Debout, avant-bras contre le mur.', 'Tenez 15 à 20 secondes sans reposer.'],
+    pompes_incl: ['Faites-les contre le mur.', 'Descendez en 3 secondes, tenez 1 seconde en bas.'],
+    pompes_mur: ['Pieds plus près du mur.', 'Pieds plus loin du mur, descendez en 3 secondes.'],
+    rowing: ['Rapprochez-vous : élastique moins tendu.', 'Reculez d’un pas, serrez les omoplates 3 secondes.'],
+    pallof: ['Rapprochez-vous de la porte, tendez les bras à moitié.', 'Éloignez-vous d’un pas, tenez 5 secondes bras tendus.'],
+    dev_epaules: ['Sans charge, ou un bras à la fois.', 'Descendez en 3 secondes, ou prenez un peu plus lourd.'],
+    montee_marche: ['Marche basse, une main sur la rampe.', 'Redescendez en 3 secondes, sans vous aider des mains.'],
+    charniere: ['Petite amplitude.', 'Descendez en 3 secondes, tenez 3 secondes en bas, dos plat.'],
+    marche_fermiere: ['Charge plus légère.', 'Charge un peu plus lourde, sans pencher le buste.'],
+    genoux_hauts_rapides: ['Rythme de marche, genoux moins hauts.', 'Genoux à hauteur de hanche, bras très actifs.'],
+    squat_bras: ['Descendez moins bas, rythme calme.', 'Descendez plus bas, sans ralentir.'],
+    step_jack: ['Bras à hauteur d’épaules, rythme calme.', 'Pas plus larges, genoux fléchis tout le long.'],
+    boxe: ['Coups plus lents.', 'Restez en demi-squat pendant les coups.'],
+    talons_fesses_rapides: ['Rythme de marche.', 'Plus vite, bras très actifs.'],
+    genou_main: ['Rythme calme, genou moins haut.', 'Plus vite, genou à hauteur de hanche.']
+  };
+  var HARD_LOCKED = ['pont', 'pont_decale', 'dead_bug', 'bird_dog', 'planche_lat'];
 
   var WARMUP = [['genoux_hauts', 40], ['moulinets', 30], ['chat_vache', 40], ['ouverture_thoracique', 20], ['squat_lent', 30], ['talons_fesses', 40]];
   var WARMUP_SHORT = [['genoux_hauts', 40], ['moulinets', 30], ['squat_lent', 30]];
@@ -365,7 +396,7 @@
 
   g.ANIMS = ANIMS;
   g.APPDATA = {
-    EX: EX, WARMUP: WARMUP, WARMUP_SHORT: WARMUP_SHORT, COOLDOWN: COOLDOWN, COOLDOWN_SHORT: COOLDOWN_SHORT, COOLDOWN_RUN: COOLDOWN_RUN,
+    EX: EX, VARIANTS: VARIANTS, HARD_LOCKED: HARD_LOCKED, WARMUP: WARMUP, WARMUP_SHORT: WARMUP_SHORT, COOLDOWN: COOLDOWN, COOLDOWN_SHORT: COOLDOWN_SHORT, COOLDOWN_RUN: COOLDOWN_RUN,
     FINISHER: FINISHER, MUSCU_LEVELS: MUSCU_LEVELS, HIIT_LEVELS: HIIT_LEVELS, COURSE_LEVELS: COURSE_LEVELS, PREG_WALK: PREG_WALK,
     SESSIONS: SESSIONS, WEEK: WEEK, DAY_NAMES: DAY_NAMES, AVOID: AVOID, PREG_AVOID: PREG_AVOID,
     ALERTS: ALERTS, PREG_ALERTS: PREG_ALERTS, RUN_TEST: RUN_TEST

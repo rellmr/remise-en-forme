@@ -70,6 +70,7 @@ svg { display: block; }
 .pill { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; padding: 4px 10px; border-radius: 99px; background: rgba(255,255,255,.25); }
 .pill svg { width: 16px; height: 16px; }
 .tag { display: inline-block; font-style: normal; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #f1ece6; color: var(--muted); margin: 4px 6px 0 0; }
+.tag.diff { background: #dff0ea; color: #17594a; }
 .tag.warn { background: #fde4dc; color: #b3361b; }
 
 /* Accueil */

@@ -7,7 +7,7 @@
   var NB = ' ';
   var REDUCED = g.matchMedia && g.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var DAY = 864e5;
-  var VERSION = '3.5';
+  var VERSION = '3.6';
 
   // Manifeste seulement hors file:// (sinon erreur CORS dans la console)
   if (location.protocol !== 'file:') {
@@ -25,6 +25,7 @@
     opts: { cooldown: true, stretch: true, warmup: true },
     formats: {},
     excluded: [],
+    diff: {}, // difficulté par exercice : -1 plus facile, 1 plus dur (absent : normal)
     history: [],
     seenNews: ''
   };
@@ -52,6 +53,7 @@
       o.levels[k] = Math.max(0, Math.min(n - 1, parseInt(s.levels[k], 10) || 0));
     }
     if (Array.isArray(s.excluded)) o.excluded = s.excluded.filter(function (x) { return typeof x === 'string' && D.EX[x]; });
+    if (s.diff) for (k in s.diff) if (D.VARIANTS[k] && (s.diff[k] === -1 || s.diff[k] === 1)) o.diff[k] = s.diff[k];
     if (Array.isArray(s.history)) o.history = s.history.filter(function (h) {
       return h && typeof h.date === 'number' && typeof h.session === 'string' && D.SESSIONS[h.session];
     }).map(function (h) {
@@ -96,6 +98,13 @@
   function fmtDate(ts) { return new Date(ts).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }); }
   function levelKey(sessionId) { var t = D.SESSIONS[sessionId].type; return t === 'course' ? 'course' : t === 'hiit' ? 'hiit' : 'muscu'; }
   function exName(id) { return D.EX[id] ? D.EX[id].name : id; }
+  // Difficulté réglée pour un exercice ; « plus dur » ignoré s'il est bloqué ou pendant la grossesse
+  function hardOff(id) { return D.HARD_LOCKED.indexOf(id) >= 0 ? 'après l’avis de la kiné' : S.settings.pregnant ? 'pas en ce moment' : ''; }
+  function diffOf(id) { var d = S.diff[id] || 0; return !D.VARIANTS[id] || (d > 0 && hardOff(id)) ? 0 : d; }
+  function diffLabel(id) { var d = diffOf(id); return d < 0 ? 'plus facile' : d > 0 ? 'plus dur' : ''; }
+  function diffText(id) { var d = diffOf(id); return d ? D.VARIANTS[id][d < 0 ? 0 : 1] : ''; }
+  function exCue(id) { var t = diffText(id), c = (D.EX[id] || {}).cue || ''; return t ? 'Version ' + (diffOf(id) < 0 ? 'plus facile' : 'plus dure') + NB + ': ' + t + ' ' + c : c; }
+  function diffList() { return Object.keys(S.diff).filter(diffOf).map(function (id) { return exName(id) + ' (' + diffLabel(id) + ')'; }).join(', '); }
   function sideLabel(side) { return side === 'g' ? 'Côté gauche' : side === 'd' ? 'Côté droit' : ''; }
   function thisWeek() { var ws = weekStart(new Date()).getTime(); return S.history.filter(function (h) { return h.date >= ws; }); }
   function formatOf(id) { var f = S.formats[id] || 'complet'; return S.settings.pregnant && f === 'intense' ? 'complet' : f; }
@@ -458,7 +467,7 @@
       var swapped = list.indexOf(e) < 0;
       var still = g.ANIMS[ex.anim].keys.length >= 4 ? 0.22 : 0.5; // image fixe au milieu du mouvement
       return '<li><button class="exrow" data-act="exinfo" data-id="' + e + '">' + figHtml(ex.anim, 'thumb', { still: still }) +
-        '<span><b>' + esc(ex.name) + '</b>' + (ex.lr ? '<em class="tag">gauche + droite</em>' : '') +
+        '<span><b>' + esc(ex.name) + '</b>' + (ex.lr ? '<em class="tag">gauche + droite</em>' : '') + diffTag(e) +
         (swapped && preg ? '<em class="tag preg">version grossesse</em>' : preg && ex.pregNote ? '<em class="tag preg">adapté grossesse</em>' : '') + '</span></button></li>';
     }).join('');
     var needs = needsOf(b.segs.map(function (s) { return s.ex; }).filter(function (x, i, a) { return D.EX[x] && a.indexOf(x) === i; }));
@@ -697,7 +706,7 @@
         ? ' Ensuite' + NB + ': ' + (nx.kind === 'run' ? 'course' : 'marche') + ' ' + shortDur(nx.dur) + '.' : '';
       var cue = seg.kind === 'run' ? 'Allure où vous pouvez parler. Petits pas rapides, pied sous le corps, expirez sans bloquer.' + then :
         seg.kind === 'walk' ? (seg.active ? 'Marche rapide : vous devez pouvoir parler en phrases.' : seg.phase === 'main' ? 'Marchez d’un bon pas, respirez.' : seg.phase === 'warmup' ? 'Marche tranquille pour vous échauffer.' : 'Marche tranquille pour récupérer.') + then :
-        (ex.cue || '');
+        exCue(seg.ex);
       var cueEl = $('#plCue');
       cueEl.textContent = cue;
       cueEl.classList.remove('full');
@@ -736,7 +745,7 @@
     if (S.settings.readCue && cueEx && cueEx.cue && !play.cueRead[seg.ex] && elapsed < 2500 * SPEED &&
         ((seg.kind === 'rest' && seg.dur >= 15) || seg.kind === 'work')) {
       play.cueRead[seg.ex] = true;
-      Voice.say(cueEx.cue, false);
+      Voice.say(exCue(seg.ex), false);
     }
   }
 
@@ -765,7 +774,7 @@
       default: {
         var lastRound = seg.round && seg.rounds > 1 && seg.round === seg.rounds && seg.idx === 1 ? 'Dernier tour ! ' : '';
         var tip = '';
-        if (seg.phase === 'main' && ex.tip && (seg.round === 1 || !seg.round) && seg.side !== 'd') tip = '. ' + ex.tip;
+        if (seg.phase === 'main' && ex.tip && (seg.round === 1 || !seg.round) && seg.side !== 'd') tip = '. ' + (diffText(seg.ex) || ex.tip);
         if (seg.phase === 'finisher' && pregOn() && ex.pregSay) tip = ', ' + ex.pregSay;
         return lastRound + name + side + preg + tip;
       }
@@ -1009,6 +1018,9 @@
       id: Date.now().toString(36), date: play.startedAt, session: play.id, level: play.level, type: X.type, format: play.opts.format,
       dur: secs, complete: play.complete, feel: feel, pain: painLevel >= 3, painLevel: painLevel, symptoms: symptoms, flagged: play.flagged.slice(), note: note, sent: false
     });
+    // Exercice qui a tiré en version dure : retour à la version normale
+    var eased = play.flagged.filter(function (id) { return S.diff[id] === 1; });
+    eased.forEach(function (id) { delete S.diff[id]; });
     toExclude.forEach(function (id) { if (S.excluded.indexOf(id) < 0) S.excluded.push(id); });
     save();
     clearRun();
@@ -1033,6 +1045,8 @@
       };
     } else if (painLevel >= 3 || symptoms.length) {
       toast('Noté. Restez au même niveau et parlez-en à la kiné' + (S.settings.pregnant ? ' ou à la sage-femme.' : '.'));
+    } else if (eased.length) {
+      toast('Séance enregistrée. Remis en version normale' + NB + ': ' + eased.map(exName).join(', '));
     } else if (feel === 'dur') {
       toast('C’est normal au début. Demain : repos ou marche. Restez à ce niveau, ou essayez le format Express.');
     } else toast('Séance enregistrée');
@@ -1049,17 +1063,26 @@
       ['Étirements', D.COOLDOWN.map(function (c) { return c[0]; })]
     ];
     if (preg) groups.push(['Versions grossesse', ['pont_sureleve', 'respiration_assise']]);
-    return '<main class="page lib"><header class="hero small"><h1>Exercices</h1><p>Touchez un exercice pour voir les consignes ou l’exclure de vos séances.</p></header>' +
+    return '<main class="page lib"><header class="hero small"><h1>Exercices</h1><p>Touchez un exercice pour voir la consigne, régler sa difficulté ou l’exclure.</p></header>' +
       groups.map(function (gr) {
         return '<h3 class="section-title">' + gr[0] + '</h3><div class="grid">' + gr[1].map(function (id) {
           var ex = D.EX[id], off = S.excluded.indexOf(id) >= 0;
           return '<button class="excard' + (off ? ' off' : '') + '" data-act="exinfo" data-id="' + id + '">' + figHtml(ex.anim, 'thumb', { label: ex.name }) +
-            '<b>' + esc(ex.name) + '</b>' + (ex.en ? '<small class="en">' + esc(ex.en) + '</small>' : '') + (off ? '<em class="tag warn">exclu</em>' : '') +
+            '<b>' + esc(ex.name) + '</b>' + (ex.en ? '<small class="en">' + esc(ex.en) + '</small>' : '') + (off ? '<em class="tag warn">exclu</em>' : '') + diffTag(id) +
             (preg && ex.preg === 'eviter' ? '<em class="tag warn">grossesse : non</em>' : preg && ex.preg === 'remplacer' ? '<em class="tag preg">remplacé</em>' : '') + '</button>';
         }).join('') + '</div>';
       }).join('') +
       '<section class="card avoid"><h3>À éviter pour l’instant</h3><p class="muted small">En attendant l’avis de la kiné' + NB + ':</p><ul>' +
       D.AVOID.concat(preg ? D.PREG_AVOID : []).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul></section></main>';
+  }
+  function diffTag(id) { var l = diffLabel(id); return l ? '<em class="tag diff">' + l + '</em>' : ''; }
+  function diffHtml(id) {
+    if (!D.VARIANTS[id]) return '';
+    var d = diffOf(id), off = hardOff(id);
+    return '<div id="exDiff"><div class="seg" role="radiogroup" aria-label="Difficulté">' + [[-1, 'Plus facile'], [0, 'Normal'], [1, 'Plus dur']].map(function (x) {
+      return '<button role="radio" aria-checked="' + (x[0] === d) + '" class="' + (x[0] === d ? 'on' : '') + '" data-act="diff" data-id="' + id + '" data-d="' + x[0] + '"' +
+        (x[0] > 0 && off ? ' disabled' : '') + '><b>' + x[1] + '</b></button>';
+    }).join('') + '</div><p class="muted small">' + (d ? esc(diffText(id)) : off ? '« Plus dur »' + NB + ': ' + off + '.' : 'Réglage gardé pour les prochaines séances.') + '</p></div>';
   }
   function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
 
@@ -1073,7 +1096,7 @@
     openModal('<button class="iconbtn mclose" data-act="closemodal" aria-label="Fermer">' + ICON.close + '</button>' +
       figHtml(ex.anim, 'bigfig', { label: ex.name }) + '<h3>' + esc(ex.name) + (ex.en ? ' <small class="en">(' + esc(ex.en) + ')</small>' : '') + '</h3>' +
       (ex.lr ? '<p class="tag">Côté gauche puis côté droit</p>' : '') +
-      '<p>' + esc(ex.cue) + '</p>' + (ex.need ? '<p class="muted small">Il vous faut' + NB + ': ' + ex.need.map(function (n) { return NEED_LABEL[n] || n; }).join(', ') + '</p>' : '') +
+      diffHtml(id) + '<p>' + esc(ex.cue) + '</p>' + (ex.need ? '<p class="muted small">Il vous faut' + NB + ': ' + ex.need.map(function (n) { return NEED_LABEL[n] || n; }).join(', ') + '</p>' : '') +
       (preg ? '<p class="muted small"><b>Grossesse</b>' + NB + ': ' + esc(preg) + '</p>' : '') +
       (used.length ? '<p class="muted small">Dans' + NB + ': ' + esc(used.join(', ')) + '</p>' : '') +
       '<label class="tgl"><span><b>Exclure de mes séances</b><small>Par exemple si la kiné le déconseille</small></span>' +
@@ -1156,6 +1179,7 @@
     return 'Retour de séances (appli Remise en forme ' + VERSION + ')\n' +
       'Niveaux : muscu ' + (S.levels.muscu + 1) + ', HIIT ' + (S.levels.hiit + 1) + ', course étape ' + (S.levels.course + 1) +
       (S.excluded.length ? '\nExercices exclus : ' + S.excluded.map(exName).join(', ') : '') +
+      (diffList() ? '\nDifficulté réglée : ' + diffList() : '') +
       (S.settings.pregnant ? '\nMode grossesse activé' : '') + '\n\n' +
       (hs.length ? hs.map(function (x) {
         return histLine(x, new Date(x.date).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) +
@@ -1409,6 +1433,15 @@
       case 'savedone': saveDone(); break;
       case 'exinfo': openExInfo(a.getAttribute('data-id')); break;
       case 'closemodal': closeModal(); break;
+      case 'diff': {
+        var did = a.getAttribute('data-id'), dv = +a.getAttribute('data-d');
+        if (dv) S.diff[did] = dv; else delete S.diff[did];
+        save();
+        $('#exDiff').outerHTML = diffHtml(did);
+        $('#exDiff .on').focus({ preventScroll: true });
+        if (route.name !== 'play') render();
+        break;
+      }
       case 'logbike': openBikeLog(); break;
       case 'bikestep': {
         var out = $('#bikeDur'), v = Math.max(15, Math.min(480, +out.getAttribute('data-min') + +a.getAttribute('data-d')));
