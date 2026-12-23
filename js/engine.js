@@ -6,6 +6,8 @@
 
   var REST_KINDS = { prep: 1, trans: 1, rest: 1, roundrest: 1, switch: 1 };
   function isRest(seg) { return !!REST_KINDS[seg.kind]; }
+  // Compte dans l'effort de la séance : ni les repos, ni l'échauffement, ni le retour au calme (on peut les passer)
+  function counts(seg) { return !isRest(seg) && seg.phase !== 'warmup' && seg.phase !== 'cooldown'; }
 
   function levelsFor(type) {
     return type === 'muscu' ? D.MUSCU_LEVELS : type === 'hiit' ? D.HIIT_LEVELS : type === 'course' ? D.COURSE_LEVELS : [];
@@ -49,7 +51,8 @@
   /**
    * @param {string} sessionId
    * @param {number} level  index 0..n-1
-   * @param {{format?:'complet'|'express'|'intense', cooldown?:boolean, warmup?:boolean, excluded?:string[], pregnant?:boolean}} opts
+   * @param {{format?:'complet'|'express'|'intense', cooldown?:boolean, stretch?:boolean, warmup?:boolean, excluded?:string[], pregnant?:boolean}} opts
+   *   cooldown : étirements après la course ; stretch : étirements après la muscu et le HIIT
    *   format : complet (par défaut), express (≈ 20 min : un tour de moins, échauffement et étirements courts),
    *            intense (un tour de plus, repos plus courts, finisher cardio debout). Pas d'« intense » en grossesse.
    */
@@ -74,7 +77,7 @@
     var warmSrc = format === 'express' ? D.WARMUP_SHORT : D.WARMUP;
     var coolSrc = S.type === 'course' ? D.COOLDOWN_RUN : format === 'express' ? D.COOLDOWN_SHORT : D.COOLDOWN;
     var warm = S.type !== 'course' && opts.warmup !== false ? resolvePairs(warmSrc, opts) : [];
-    var cool = opts.cooldown !== false || S.type !== 'course' ? resolvePairs(coolSrc, opts) : [];
+    var cool = (S.type === 'course' ? opts.cooldown : opts.stretch) !== false ? resolvePairs(coolSrc, opts) : [];
     var main = S.type === 'course' ? [] : resolveList(S.list, opts);
 
     if (S.type === 'course') {
@@ -139,7 +142,7 @@
     this.activeMs = 0;
     this._timer = null;
     this.total = segs.reduce(function (a, s) { return a + s.dur; }, 0) * 1000;
-    this.workTotal = segs.reduce(function (a, s) { return a + (isRest(s) ? 0 : s.dur); }, 0) * 1000;
+    this.workTotal = segs.reduce(function (a, s) { return a + (counts(s) ? s.dur : 0); }, 0) * 1000;
     this.skippedMs = 0; // temps d'effort passé avec « Passer »
     this.before = []; // cumul des durées avant chaque segment
     var acc = 0;
@@ -221,7 +224,7 @@
   Player.prototype.goTo = function (i) {
     if (i < 0) i = 0;
     var cur = this.segs[this.i];
-    if (i > this.i && cur && !isRest(cur) && !this.finished) this.skippedMs += Math.max(0, this.rem);
+    if (i > this.i && cur && counts(cur) && !this.finished) this.skippedMs += Math.max(0, this.rem);
     if (i >= this.segs.length) { this._finish(); return; }
     this.i = i;
     this.extra = 0;
@@ -248,6 +251,13 @@
     this.total += sec * 1000;
     for (var k = this.i + 1; k < this.before.length; k++) this.before[k] += sec * 1000;
     this._emit('tick', this);
+  };
+  // Repos écourté : garde quelques secondes pour se placer. Renvoie false s'il en reste déjà moins.
+  Player.prototype.shorten = function (sec) {
+    var cut = this.rem - sec * 1000;
+    if (this.finished || cut <= 0) return false;
+    this.addTime(-cut / 1000);
+    return true;
   };
   Player.prototype.progress = function () {
     if (!this.total) return 0;

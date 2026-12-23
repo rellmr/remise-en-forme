@@ -3,6 +3,17 @@
    Ajouter les entrées EN TÊTE ; id unique et croissant (date ISO, suivie de -2, -3… si plusieurs le même jour). */
 window.COACH_NEWS = [
   {
+    id: '2026-12-23',
+    title: 'Tes demandes de la semaine',
+    items: [
+      '« Envoyer au coach » : tu peux écrire ou dicter ton message, et seules les séances pas encore envoyées sont copiées.',
+      '« Passer les étirements » : un seul bouton pour toute la fin de séance. Tu peux aussi les décocher avant de partir.',
+      'Passer un repos te laisse 5 secondes pour te placer. Un deuxième appui démarre tout de suite.',
+      'Course : éteins l’écran avec le bouton du téléphone, la séance continue. À tester pendant la marche du début.',
+      'Gainage anti-rotation : la consigne explique comment fixer l’élastique dans une porte.'
+    ]
+  },
+  {
     id: '2026-12-18',
     title: 'Ton coach est là',
     items: [

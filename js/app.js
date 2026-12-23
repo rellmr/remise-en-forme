@@ -7,7 +7,7 @@
   var NB = ' ';
   var REDUCED = g.matchMedia && g.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var DAY = 864e5;
-  var VERSION = '3.4';
+  var VERSION = '3.5';
 
   // Manifeste seulement hors file:// (sinon erreur CORS dans la console)
   if (location.protocol !== 'file:') {
@@ -22,12 +22,13 @@
     v: 3,
     settings: { voice: true, voiceURI: '', rate: 1.05, beeps: true, vibrate: true, wake: true, pregnant: false, seenIntro: false, readCue: true },
     levels: { muscu: 0, hiit: 0, course: 0 },
-    opts: { cooldown: true, warmup: true },
+    opts: { cooldown: true, stretch: true, warmup: true },
     formats: {},
     excluded: [],
     history: [],
     seenNews: ''
   };
+  var SENT_BEFORE = new Date(2026, 11, 23, 10, 30).getTime();
   var LEVEL_TYPES = { muscu: 'muscu', hiit: 'hiit', course: 'course' };
   var S = load();
   function load() {
@@ -43,6 +44,7 @@
       else if (typeof v === 'boolean') o.settings[k] = v;
     }
     if (s.opts && typeof s.opts.cooldown === 'boolean') o.opts.cooldown = s.opts.cooldown;
+    if (s.opts && typeof s.opts.stretch === 'boolean') o.opts.stretch = s.opts.stretch;
     if (s.opts && typeof s.opts.warmup === 'boolean') o.opts.warmup = s.opts.warmup;
     if (s.formats) for (k in s.formats) if (D.SESSIONS[k] && FORMATS.indexOf(s.formats[k]) >= 0) o.formats[k] = s.formats[k];
     if (s.levels) for (k in LEVEL_TYPES) {
@@ -58,6 +60,8 @@
       if (typeof h.painLevel !== 'number') h.painLevel = h.pain ? 4 : 0;
       if (!Array.isArray(h.symptoms)) h.symptoms = [];
       if (!Array.isArray(h.flagged)) h.flagged = [];
+      // Séances déjà envoyées au coach avant la v3.5 (l'envoi n'était pas noté)
+      if (typeof h.sent !== 'boolean') h.sent = h.date < SENT_BEFORE;
       return h;
     });
     if (typeof s.seenNews === 'string') o.seenNews = s.seenNews;
@@ -95,7 +99,7 @@
   function sideLabel(side) { return side === 'g' ? 'Côté gauche' : side === 'd' ? 'Côté droit' : ''; }
   function thisWeek() { var ws = weekStart(new Date()).getTime(); return S.history.filter(function (h) { return h.date >= ws; }); }
   function formatOf(id) { var f = S.formats[id] || 'complet'; return S.settings.pregnant && f === 'intense' ? 'complet' : f; }
-  function buildOpts(id) { return { format: formatOf(id), cooldown: S.opts.cooldown, warmup: S.opts.warmup, excluded: S.excluded, pregnant: S.settings.pregnant }; }
+  function buildOpts(id) { return { format: formatOf(id), cooldown: S.opts.cooldown, stretch: S.opts.stretch, warmup: S.opts.warmup, excluded: S.excluded, pregnant: S.settings.pregnant }; }
   function training() { return S.history.filter(function (h) { return h.type !== 'log'; }); }
   var NEED_LABEL = { tapis: 'un tapis', mur: 'un mur libre', table: 'une table ou un plan de travail', marche: 'une marche', 'élastique': 'un élastique',
     bouteilles: '2 bouteilles d’eau', charge: 'un sac ou bidon lourd', 'canapé': 'un canapé' };
@@ -187,6 +191,20 @@
       navigator.wakeLock.request('screen').then(function (l) { Wake.lock = l; }).catch(function () { /* refus */ });
     },
     off: function () { if (Wake.lock) { Wake.lock.release().catch(function () {}); Wake.lock = null; } }
+  };
+  // Écran éteint : le navigateur ralentit les minuteurs de la page, pas ceux d'un worker. Il fait avancer la séance.
+  var Beat = {
+    w: null,
+    on: function () {
+      if (Beat.w || !g.Worker) return;
+      try {
+        var url = URL.createObjectURL(new Blob(['setInterval(function () { postMessage(0); }, 250);'], { type: 'text/javascript' }));
+        Beat.w = new Worker(url);
+        URL.revokeObjectURL(url);
+        Beat.w.onmessage = function () { if (document.visibilityState === 'hidden' && play && !play.done) play.player.tick(); };
+      } catch (e) { Beat.w = null; }
+    },
+    off: function () { if (Beat.w) { Beat.w.terminate(); Beat.w = null; } }
   };
   document.addEventListener('visibilitychange', function () {
     if (!play || !play.player || play.done) return;
@@ -422,7 +440,8 @@
         ? '<section class="card note"><h3>Grossesse</h3><p>La course est remplacée par de la <b>marche active</b> (ou du vélo d’appartement) : vous devez pouvoir parler.</p>' +
           '<p>Ne commencez pas la course pendant la grossesse. Si vous couriez déjà avant, seulement avec l’accord de la sage-femme ; arrêtez en cas de pesanteur, de fuite ou de douleur au pubis.</p></section>'
         : '<section class="card note"><h3>Avant de courir</h3>' +
-          '<p><b>Gardez l’appli à l’écran</b> : n’éteignez pas l’écran avec le bouton du téléphone (les annonces s’arrêteraient). L’écran se verrouille tout seul après la préparation et après chaque pause.</p>' +
+          (g.AndroidBridge ? '<p><b>Vous pouvez éteindre l’écran</b> avec le bouton du téléphone : la séance et la voix continuent. Sinon, l’écran se verrouille' :
+            '<p><b>Gardez l’appli à l’écran</b> : n’éteignez pas l’écran avec le bouton du téléphone (les annonces s’arrêteraient). L’écran se verrouille') + ' tout seul après la préparation et après chaque pause.</p>' +
           '<p>Passez à l’étape suivante après <b>2 séances réussies</b>, à 2 jours d’écart, à une allure où vous pouvez parler, sans douleur ni gêne au périnée.</p>' +
           '<details><summary>Test de reprise à faire valider par la kiné</summary><ul>' + D.RUN_TEST.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></details></section>';
     } else {
@@ -465,7 +484,8 @@
       extra +
       (needs.length ? '<section class="card needs"><b>À prévoir' + NB + ':</b> ' + needs.map(function (n) { return NEED_LABEL[n] || n; }).join(', ') + '.</section>' : '') +
       (X.type === 'course' ? '<section class="card opts">' + toggle('cooldown', 'Étirements debout à la fin', '≈ 3' + NB + 'min', S.opts.cooldown) + '</section>' :
-        '<section class="card opts">' + toggle('warmup', 'Échauffement', 'Décochez si vous êtes déjà échauffée (marche, vélo…)', S.opts.warmup) + '</section>') +
+        '<section class="card opts">' + toggle('warmup', 'Échauffement', 'Décochez si vous êtes déjà échauffée (marche, vélo…)', S.opts.warmup) +
+          toggle('stretch', 'Étirements à la fin', 'Vous pouvez aussi les passer pendant la séance', S.opts.stretch) + '</section>') +
       (items ? '<h3 class="section-title">' + plural(mainIds.length, 'exercice') + '</h3><ul class="exlist">' + items + '</ul>' : '') +
       (removed.length ? '<p class="muted small pad">' + (removed.length > 1 ? 'Exercices retirés' : 'Exercice retiré') + NB + ': ' + removed.map(exName).join(', ') +
         (preg ? ' (exclus ou déconseillés pendant la grossesse).' : '. Vous pouvez les réactiver dans Exercices.') + '</p>' : '') +
@@ -516,6 +536,7 @@
     g.__play = play;
     go('#/play');
     Wake.on();
+    Beat.on();
     if (resume && resume.i > 0 && resume.i < b.segs.length) {
       play.resuming = true;
       me.start();
@@ -548,7 +569,7 @@
       '<div class="pl-preg" id="plPreg"></div>' +
       '<p class="pl-cue" id="plCue" data-act="cue" title="Toucher pour lire en entier"></p>' +
       '<div class="pl-tools"><button class="pl-tool" data-act="readcue" id="plRead">' + ICON.sound + ' Lire la consigne</button>' +
-      '<button class="pl-tool" data-act="skipwarm" id="plSkipWarm">Passer l’échauffement ' + ICON.next + '</button></div>' +
+      '<button class="pl-tool" data-act="skipwarm" id="plSkipWarm"><span>Passer l’échauffement</span>' + ICON.next + '</button></div>' +
       '<div class="pl-up" id="plUp"></div>' +
       '<button class="pl-hurt" data-act="hurt" id="plHurt">Ça tire / douleur</button></div>' +
       '<div class="pl-bottom">' +
@@ -562,7 +583,8 @@
       '<div class="pl-rest" id="plRest"><button class="btn ghostw" data-act="plus">+15' + NB + 's</button><button class="btn big white" data-act="next">Passer ' + ICON.next + '</button></div>' +
       '</div>' +
       '<div class="pl-lock" id="plLock"><div class="lk-phase" id="lkPhase"></div><div class="lk-time" id="lkTime"></div><div class="lk-name" id="lkName"></div><div class="lk-next" id="lkNext"></div>' +
-      '<button class="lk-btn" id="lkBtn"><i></i><span>Maintenir pour déverrouiller</span></button></div>' +
+      '<button class="lk-btn" id="lkBtn"><i></i><span>Maintenir pour déverrouiller</span></button>' +
+      (g.AndroidBridge && play.type === 'course' && S.settings.wake ? '<div class="lk-tip">Vous pouvez éteindre l’écran avec le bouton du téléphone : la séance continue.</div>' : '') + '</div>' +
       '</div>';
   }
 
@@ -639,6 +661,13 @@
     for (var k = i + 1; k < segs.length; k++) if (segs[k].phase !== 'warmup') return k;
     return -1;
   }
+  // « Passer… » en entier : échauffement → corps de séance ; marche de fin → étirements ; étirements → fin de séance
+  function skipTo(i) {
+    var segs = play.player.segs, seg = segs[i];
+    if (seg.phase === 'warmup') return warmEnd(i);
+    if (seg.phase !== 'cooldown') return -1;
+    return seg.kind === 'walk' ? i + 1 : segs.length;
+  }
   function pregOn() { return play && play.opts && play.opts.pregnant; }
 
   function onSegment(i, seg, silent) {
@@ -680,7 +709,8 @@
       $('#plRingLbl').textContent = seg.kind === 'rest' || seg.kind === 'roundrest' ? 'repos' : '';
       $('#plUp').textContent = '';
       $('#plHurt').style.display = !rest && seg.phase === 'main' && seg.kind === 'work' ? '' : 'none';
-      $('#plSkipWarm').style.display = seg.phase === 'warmup' && warmEnd(i) >= 0 ? '' : 'none';
+      $('#plSkipWarm').style.display = skipTo(i) >= 0 ? '' : 'none';
+      $('#plSkipWarm span').textContent = seg.phase === 'warmup' ? 'Passer l’échauffement' : seg.kind === 'walk' ? 'Passer la marche' : 'Passer les étirements';
       $('#plRead').style.display = cue ? '' : 'none';
       if (play.fig && ex.anim) play.fig.set(ex.anim, seg.side === 'd');
       if (play.fig) play.fig.pause(!p.running);
@@ -864,6 +894,7 @@
   function onFinish() {
     if (!play) return;
     Wake.off();
+    Beat.off();
     clearRun();
     Voice.buzz([200, 100, 200]);
     Voice.say('Bravo, séance terminée !', true);
@@ -893,6 +924,7 @@
     play.player.stop();
     if (g.speechSynthesis) g.speechSynthesis.cancel();
     Wake.off();
+    Beat.off();
     clearRun();
     muted = false;
     play.done = true;
@@ -975,7 +1007,7 @@
     var secs = Math.round(play.player.activeMs / 1000 / SPEED) || Math.round((play.endedAt - play.startedAt) / 1000);
     S.history.unshift({
       id: Date.now().toString(36), date: play.startedAt, session: play.id, level: play.level, type: X.type, format: play.opts.format,
-      dur: secs, complete: play.complete, feel: feel, pain: painLevel >= 3, painLevel: painLevel, symptoms: symptoms, flagged: play.flagged.slice(), note: note
+      dur: secs, complete: play.complete, feel: feel, pain: painLevel >= 3, painLevel: painLevel, symptoms: symptoms, flagged: play.flagged.slice(), note: note, sent: false
     });
     toExclude.forEach(function (id) { if (S.excluded.indexOf(id) < 0) S.excluded.push(id); });
     save();
@@ -1115,10 +1147,12 @@
       (x.symptoms.length ? ', ' + x.symptoms.map(function (s) { return SYM[s] || s; }).join(', ').toLowerCase() : '') +
       (x.flagged.length ? ', a tiré : ' + x.flagged.map(exName).join(', ') : '') + (x.note ? ' — note : ' + x.note : '');
   }
-  // Résumé à coller dans la conversation avec le coach : 14 derniers jours (au moins les 5 dernières entrées)
-  function coachText() {
+  // Résumé à coller dans la conversation avec le coach : séances pas encore envoyées, ou (all) les 14 derniers jours
+  function coachList(all) {
     var from = Date.now() - 14 * DAY;
-    var hs = S.history.filter(function (h, i) { return h.date >= from || i < 5; });
+    return S.history.filter(function (h, i) { return !h.sent || (all && (h.date >= from || i < 5)); });
+  }
+  function coachText(hs) {
     return 'Retour de séances (appli Remise en forme ' + VERSION + ')\n' +
       'Niveaux : muscu ' + (S.levels.muscu + 1) + ', HIIT ' + (S.levels.hiit + 1) + ', course étape ' + (S.levels.course + 1) +
       (S.excluded.length ? '\nExercices exclus : ' + S.excluded.map(exName).join(', ') : '') +
@@ -1126,20 +1160,39 @@
       (hs.length ? hs.map(function (x) {
         return histLine(x, new Date(x.date).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) +
           ' ' + new Date(x.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
-      }).join('\n') : 'Aucune séance enregistrée.') + '\n\nMon message : ';
+      }).join('\n') : 'Pas de nouvelle séance depuis le dernier envoi.');
   }
   function openCoach() {
-    openModal('<h3>Envoyer au coach</h3><p class="muted small">Copiez ce résumé, ouvrez l’appli Claude (votre coach) et collez-le, puis ajoutez ce que vous voulez lui dire.</p>' +
-      '<textarea id="coachTxt" rows="10" readonly>' + esc(coachText()) + '</textarea>' +
+    openModal('<h3>Envoyer au coach</h3>' +
+      '<label class="field"><span>Mon message</span><textarea id="coachMsg" rows="3" placeholder="Écrivez ou dictez ici (facultatif)"></textarea></label>' +
+      '<label class="field"><span>Mes séances, ajoutées au message</span><textarea id="coachTxt" rows="6" readonly></textarea></label>' +
+      '<label class="chk"><input type="checkbox" id="coachAll"><span>Remettre aussi les séances déjà envoyées (14 jours)</span></label>' +
+      '<p class="muted small">Copiez, puis collez dans l’appli Claude, dans la conversation avec votre coach.</p>' +
       '<div class="mbtns"><button class="btn big primary" data-act="coachcopy">Copier</button><button class="btn big" data-act="closemodal">Fermer</button></div>');
+    var list, show = function () { list = coachList($('#coachAll').checked); $('#coachTxt').value = coachText(list); };
+    show();
+    $('#coachAll').addEventListener('change', show);
+    $('[data-act="coachcopy"]').addEventListener('click', function () {
+      var msg = $('#coachMsg').value.trim();
+      copyText($('#coachTxt').value + (msg ? '\n\nMon message : ' + msg : ''), function () {
+        list.forEach(function (h) { h.sent = true; });
+        save();
+      });
+    });
   }
-  function copyText(txt, area) {
+  // done : appelé seulement si la copie a réussi
+  function copyText(txt, done) {
+    var ok = function () { toast('Copié' + NB + '!'); if (done) done(); };
     var fallback = function () {
-      var ok = false;
-      if (area) { try { area.focus(); area.select(); ok = document.execCommand('copy'); } catch (e) { ok = false; } }
-      if (ok) toast('Copié' + NB + '!'); else prompt('Copiez le texte :', txt);
+      var t = document.createElement('textarea'), copied = false;
+      t.value = txt;
+      t.style.cssText = 'position:fixed;top:0;opacity:0';
+      document.body.appendChild(t);
+      try { t.focus(); t.select(); copied = document.execCommand('copy'); } catch (e) { copied = false; }
+      t.remove();
+      if (copied) ok(); else prompt('Copiez le texte :', txt);
     };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { toast('Copié' + NB + '!'); }, fallback);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, fallback);
     else fallback();
   }
 
@@ -1175,7 +1228,7 @@
       toggleSet('readCue', 'Lire les consignes', 'La première fois qu’un exercice arrive dans la séance') +
       toggleSet('beeps', 'Bips', 'Signaux différents pour effort, repos, course et marche') +
       toggleSet('vibrate', 'Vibrations', 'Android uniquement') +
-      toggleSet('wake', 'Garder l’écran allumé', 'Pendant les séances') + '</section>' +
+      toggleSet('wake', 'Garder l’écran allumé', g.AndroidBridge ? 'Pendant les séances. À laisser coché pour courir écran éteint' : 'Pendant les séances') + '</section>' +
       '<section class="card"><h3>Rappels</h3><p class="muted small">Ajoute un rendez-vous du lundi au vendredi dans l’agenda du téléphone, avec une alarme.</p>' +
       '<label class="field"><span>Heure</span><input type="time" id="remTime" value="07:00"></label>' +
       '<button class="btn" data-act="ics">Télécharger le rappel (.ics)</button></section>' +
@@ -1324,7 +1377,8 @@
         if (!p) break;
         var wasRest = E.isRest(p.seg());
         cancelCountdown();
-        p.next();
+        // Passer un repos laisse 5 s pour se placer ; un 2e appui démarre tout de suite
+        if (!wasRest || !p.shorten(5)) p.next();
         if (wasRest && !p.running && !p.finished) { p.resume(); play.shownRunning = null; onTick(p); }
         break;
       case 'prev': if (p) p.prev(); break;
@@ -1334,7 +1388,7 @@
       case 'readcue': { var ce = $('#plCue'); if (ce && ce.textContent) Voice.say(ce.textContent, true, true); break; }
       case 'skipwarm': {
         if (!p) break;
-        var we = warmEnd(p.i);
+        var we = skipTo(p.i);
         if (we < 0) break;
         cancelCountdown();
         p.goTo(we);
@@ -1367,7 +1421,7 @@
         var km = parseFloat(($('#bikeKm').value || '').replace(',', '.'));
         var date = Date.now() - ago * DAY;
         S.history.push({ id: Date.now().toString(36), date: date, session: 'velo', level: 0, type: 'log', dur: min * 60, complete: true,
-          feel: feel, pain: false, painLevel: 0, symptoms: [], flagged: [], km: km > 0 ? Math.round(km * 10) / 10 : null, note: $('#bikeNote').value.trim() });
+          feel: feel, pain: false, painLevel: 0, symptoms: [], flagged: [], km: km > 0 ? Math.round(km * 10) / 10 : null, note: $('#bikeNote').value.trim(), sent: false });
         S.history.sort(function (x, y) { return y.date - x.date; });
         save(); closeModal(); render(); toast('Sortie vélo enregistrée'); break;
       }
@@ -1380,7 +1434,6 @@
         break;
       case 'copyh': copyText(historyText()); break;
       case 'coach': openCoach(); break;
-      case 'coachcopy': copyText($('#coachTxt').value, $('#coachTxt')); break;
       case 'news': openNews(true); break;
       case 'newsok': closeModal(); break;
       case 'testvoice': Voice.unlock(); Voice.say('Squat. Poids sur tout le pied, expirez en remontant. 3, 2, 1. Repos.', true, true); break;
