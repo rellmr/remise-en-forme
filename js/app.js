@@ -7,7 +7,7 @@
   var NB = ' ';
   var REDUCED = g.matchMedia && g.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var DAY = 864e5;
-  var VERSION = '3.6';
+  var VERSION = '3.7';
 
   // Manifeste seulement hors file:// (sinon erreur CORS dans la console)
   if (location.protocol !== 'file:') {
@@ -216,6 +216,7 @@
     off: function () { if (Beat.w) { Beat.w.terminate(); Beat.w = null; } }
   };
   document.addEventListener('visibilitychange', function () {
+    if (!play && document.visibilityState === 'visible') checkUpdate(false);
     if (!play || !play.player || play.done) return;
     var p = play.player;
     if (document.visibilityState === 'hidden') {
@@ -1220,6 +1221,22 @@
     else fallback();
   }
 
+  // ---------- Mise à jour ----------
+  // Android garde l'appli en mémoire : au démarrage et à chaque retour, on compare avec la version publiée et on recharge.
+  // Jamais pendant une séance ou une saisie ; une seule tentative automatique par version (pas de boucle si le réseau est faible).
+  function checkUpdate(manual) {
+    if (!/^http/.test(location.protocol)) return;
+    fetch('js/app.js', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      var m = t.match(/var VERSION = '([\d.]+)'/), v = m && m[1];
+      if (!v) throw new Error('version');
+      if (v === VERSION) { if (manual) toast('Vous avez la dernière version (' + VERSION + ')'); return; }
+      if (play || route.name === 'play' || route.name === 'done' || $('.modal')) return;
+      if (!manual && sessionStorage.getItem('maj') === v) return;
+      sessionStorage.setItem('maj', v);
+      location.reload();
+    }).catch(function () { if (manual) toast('Vérification impossible. Réessayez avec Internet.'); });
+  }
+
   // ---------- Nouveautés du coach ----------
   var NEWS = Array.isArray(g.COACH_NEWS) ? g.COACH_NEWS.filter(function (n) { return n && typeof n.id === 'string' && Array.isArray(n.items); }) : [];
   function latestNews() { return NEWS.reduce(function (a, n) { return n.id > a ? n.id : a; }, ''); }
@@ -1267,6 +1284,7 @@
       '<button class="btn" data-act="news">Nouveautés du coach</button>' +
       '<button class="btn" data-act="intro">Revoir la présentation</button>' +
       '<button class="btn danger-t" data-act="wipe">Effacer l’historique et les réglages</button></section>' +
+      '<button class="btn" data-act="update">Vérifier les mises à jour</button>' +
       '<p class="muted small center">Version ' + VERSION + ' · Préparation du Tour de France 2028</p></main>';
   }
   function toggleSet(key, label, sub) {
@@ -1467,6 +1485,7 @@
         break;
       case 'copyh': copyText(historyText()); break;
       case 'coach': openCoach(); break;
+      case 'update': checkUpdate(true); break;
       case 'news': openNews(true); break;
       case 'newsok': closeModal(); break;
       case 'testvoice': Voice.unlock(); Voice.say('Squat. Poids sur tout le pied, expirez en remontant. 3, 2, 1. Repos.', true, true); break;
@@ -1527,5 +1546,6 @@
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(function () {});
   }
+  checkUpdate(false);
   g.__app = { state: function () { return S; }, save: save, build: E.build, get play() { return play; } };
 })(window);

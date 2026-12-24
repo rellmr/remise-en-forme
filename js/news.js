@@ -3,6 +3,14 @@
    Ajouter les entrées EN TÊTE ; id unique et croissant (date ISO, suivie de -2, -3… si plusieurs le même jour). */
 window.COACH_NEWS = [
   {
+    id: '2026-12-24',
+    title: 'Mises à jour automatiques',
+    items: [
+      'L’appli vérifie toute seule si une nouvelle version existe, même si elle était restée ouverte en arrière-plan.',
+      'En bas des Réglages, tu vois ta version et un bouton « Vérifier les mises à jour ».'
+    ]
+  },
+  {
     id: '2026-12-23-2',
     title: 'Choisis la difficulté de chaque exercice',
     items: [
